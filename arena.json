@@ -1,0 +1,16 @@
+{
+  "queues": [
+    {
+      "type": "bee",
+
+      "name": "test",
+
+      "hostId": "MyAwesomeQueues",
+
+      "redis": {
+        "host": "redis",
+        "port": 6379
+      }
+    }
+  ]
+}

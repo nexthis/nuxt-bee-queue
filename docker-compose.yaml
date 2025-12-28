@@ -1,0 +1,13 @@
+version: '3'
+services:
+  redis:
+    image: redis:8
+    ports:
+      - 6379:6379
+  arena:
+    image: mixmaxhq/arena
+    ports:
+        - 4567:4567
+    volumes:
+      # Format: <relative_path_on_host>:<path_in_container>
+      - ./arena.json:/opt/arena/index.json
