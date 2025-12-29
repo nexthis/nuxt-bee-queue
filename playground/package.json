@@ -8,6 +8,11 @@
     "generate": "nuxi generate"
   },
   "dependencies": {
-    "nuxt": "^4.2.2"
+    "@electric-sql/pglite": "^0.3.14",
+    "@nuxthub/core": "0.10.4",
+    "drizzle-kit": "^0.31.8",
+    "drizzle-orm": "^0.45.1",
+    "nuxt": "^4.2.2",
+    "postgres": "^3.4.7"
   }
 }

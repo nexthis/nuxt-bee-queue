@@ -1,14 +1,13 @@
-import type { Job, QueueSettings } from 'bee-queue'
+import type { Job, DoneCallback, QueueSettings } from 'bee-queue'
 
 // Define the shape of the job handler
-export interface JobHandler<T = any> {
+export interface JobHandler<T, D> {
   concurrency?: number
-  process: (job: Job<T>) => Promise<any> | any
+  process: (job: Job<T>, done: DoneCallback<D>) => Promise<unknown> | unknown
+  setting?: QueueSettings
 }
 
-export const defineJob = <T = any>(
-  handler: ((job: Job<T>) => any) | JobHandler<T>,
-): JobHandler<T> => {
+export function defineJob<TPayload, TResult>(handler: ((job: Job<TPayload>) => TResult) | JobHandler<TPayload, TResult>): JobHandler<TPayload, TResult> {
   if (typeof handler === 'function') {
     return { process: handler }
   }

@@ -1,34 +1,30 @@
-import { defineNuxtModule, createResolver, addServerImports, addServerTemplate, addServerPlugin, addTemplate } from '@nuxt/kit'
-import { parse } from 'node:path'
+import { defineNuxtModule, createResolver, addServerImports, addServerTemplate, addTemplate } from '@nuxt/kit'
+import { parse, relative } from 'node:path'
 import fs from 'node:fs'
+import type { Plugin } from 'rollup'
+import scanFolder from './utils/scanFolder'
+
 // Module options TypeScript interface definition
 export interface ModuleOptions {
-  redis?: {
-    host?: string
-    port?: number
-  }
+  redis?: string
 }
 
 export default defineNuxtModule<ModuleOptions>({
   meta: {
-    name: 'nuxt-queue',
-    configKey: 'nuxtQueue',
+    name: 'nuxt-bee-queue',
+    configKey: 'nuxtBeeQueue',
   },
   // Default configuration options of the Nuxt module
   defaults: {
-    redis: {
-      host: 'localhost',
-      port: 6379,
-    },
+    redis: 'redis://localhost:6379',
   },
   async setup(options, nuxt) {
     const resolver = createResolver(import.meta.url)
 
     // 1. Locate the User's Job Files
     const jobsDir = resolver.resolve(nuxt.options.serverDir, 'job')
-    console.log('TEST: ' + jobsDir)
 
-    const test = addServerTemplate({
+    addServerTemplate({
       filename: '#queue/bee-queue-jobs.mjs', // Virtual filename
       getContents: () => {
         const imports: string[] = []
@@ -52,18 +48,39 @@ export default defineNuxtModule<ModuleOptions>({
 
         return `
           ${imports.join('\n')}
+          import { createClient } from 'redis';
 
           export const jobRegistry = {
             ${mapEntries.join(',\n')}
           }
 
-          export const redisConfig = ${JSON.stringify(options.redis)}
+          let client = globalThis.redis;
+
+          if (!client) {
+            client = createClient({
+              url: "${options.redis}"
+            });
+
+            client.instanceId = Math.floor(Math.random() * 10000);
+
+            // In Redis v4+, you must explicitly connect
+            if (!client.isOpen) {
+              client.connect().catch(console.error);
+            }
+
+            // Save to global for hot-reloading
+            if (process.env.NODE_ENV !== 'production') {
+              globalThis.redis = client;
+            }
+          }
+
+          export const redis = client;
         `
       },
     })
 
     // Add TypeScript support for the alias
-    nuxt.hook('prepare:types', ({ references }) => {
+    nuxt.hook('nitro:prepare:types', ({ references }) => {
       references.push({
         path: resolver.resolve(nuxt.options.buildDir, 'types/bee-queue-jobs.d.ts'),
       })
@@ -75,9 +92,36 @@ export default defineNuxtModule<ModuleOptions>({
       getContents: () => `
             declare module '#queue/bee-queue-jobs.mjs' {
                 export const jobRegistry: Record<string, any>;
-                export const redisConfig: { host: string, port: number };
+                export const redis: RedisClientType;
             }
         `,
+    })
+
+    addTemplate({
+      filename: 'types/bee-queue-types.d.ts',
+      getContents: () => {
+        const names: Array<string> = []
+        const jobMappings: string[] = []
+        // Ensure directory exists to avoid build errors
+        if (fs.existsSync(jobsDir)) {
+          const jobFiles = fs.readdirSync(jobsDir).filter(f => f.endsWith('.ts') || f.endsWith('.mjs'))
+
+          jobFiles.forEach((file, _index) => {
+            const name = parse(file).name
+            names.push(`"${name}"`)
+            jobMappings.push(`    '${name}': typeof import('~/server/job/${name}').default`)
+          })
+        }
+
+        return `
+            import type {  RedisClientType } from 'redis'
+            export type JobsNamesType = ${!names.length ? '""' : names.join('|')}
+
+            export interface QueueJobs{
+              ${jobMappings.join('\n')}
+            }
+        `
+      },
     })
 
     addServerImports({
@@ -91,6 +135,57 @@ export default defineNuxtModule<ModuleOptions>({
       from: resolver.resolve('./runtime/server/utils/useQueue'),
     }])
 
-    addServerPlugin(resolver.resolve('./runtime/server/plugins/bee-queue-runner'))
+    function createWorkersRollupPlugin(): Plugin {
+      const VIRTUAL_ID = '\u0000nuxt-bee-queue-entry'
+      let virtualCode = ''
+      let entryRefId: string | null = null
+      return {
+        name: 'nuxt-bee-queue-emit',
+        async buildStart() {
+          const workerFiles = await scanFolder(jobsDir)
+          if (workerFiles.length === 0) {
+            virtualCode = ''
+            return
+          }
+          virtualCode = fs.readFileSync(resolver.resolve('./template/worker.js'), 'utf8')
+          for (const id of workerFiles) {
+            this.addWatchFile(id)
+          }
+          // Emit the virtual workers entry as its own chunk early in the build
+          entryRefId = this.emitFile({ type: 'chunk', id: VIRTUAL_ID, fileName: 'workers/_entry.mjs' })
+        },
+        resolveId(id: string) {
+          if (id === VIRTUAL_ID) return VIRTUAL_ID
+        },
+        load(id: string) {
+          if (id === VIRTUAL_ID) return virtualCode ?? 'export {}\n'
+        },
+        generateBundle() {
+          if (!virtualCode || !entryRefId) return
+          const entryFile = this.getFileName(entryRefId)
+          const fromDir = 'workers'
+          const rel = './' + relative(fromDir, entryFile).split('\\').join('/')
+          const wrapper = fs.readFileSync(resolver.resolve('./template/main.js'), 'utf8').replace('{{$rel}}', rel)
+
+          this.emitFile({ type: 'asset', fileName: 'workers/index.mjs', source: wrapper })
+        },
+      }
+    }
+
+    // Inject our Rollup plugin into Nitro so it emits the workers chunk without a separate build
+    nuxt.hooks.hook('nitro:config', (nitroConfig) => {
+      nitroConfig.rollupConfig = nitroConfig.rollupConfig ?? {}
+      const plugin = createWorkersRollupPlugin()
+      const current = nitroConfig.rollupConfig.plugins
+      if (Array.isArray(current)) {
+        nitroConfig.rollupConfig.plugins = [...current, plugin]
+      }
+      else if (current) {
+        nitroConfig.rollupConfig.plugins = [current, plugin]
+      }
+      else {
+        nitroConfig.rollupConfig.plugins = [plugin]
+      }
+    })
   },
 })

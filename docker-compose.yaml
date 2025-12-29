@@ -4,6 +4,41 @@ services:
     image: redis:8
     ports:
       - 6379:6379
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    depends_on:
+      - database
+    # restart: always
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@example.com
+      PGADMIN_DEFAULT_PASSWORD: Test123
+    ports:
+      - "5050:80"
+  database:
+    image: postgis/postgis:16-master
+    # Required when running on platform other than amd64, like Apple M1/M2:
+    # platform: linux/amd64
+    ports:
+      - 5432:5432
+    volumes:
+      - ./.data/database:/var/lib/postgresql/data
+    environment:
+      POSTGRES_USER: 'queue'
+      POSTGRES_PASSWORD: 'queue'
+      POSTGRES_DB: 'queue'
+  mailpit:
+    image: axllent/mailpit
+    # restart: always
+    volumes:
+      - ./.data/mailpit:/data
+    ports:
+      - 8025:8025
+      - 1025:1025
+    environment:
+      MP_MAX_MESSAGES: 5000
+      MP_DATA_FILE: /data/mailpit.db
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
   arena:
     image: mixmaxhq/arena
     ports:

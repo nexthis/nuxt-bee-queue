@@ -11,6 +11,18 @@
         "host": "redis",
         "port": 6379
       }
+    },
+    {
+      "type": "bee",
+
+      "name": "database",
+
+      "hostId": "MyAwesomeQueues",
+
+      "redis": {
+        "host": "redis",
+        "port": 6379
+      }
     }
   ]
 }
