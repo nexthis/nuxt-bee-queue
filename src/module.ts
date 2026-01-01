@@ -1,4 +1,4 @@
-import { defineNuxtModule, createResolver, addServerImports, addServerTemplate, addTemplate } from '@nuxt/kit'
+import { defineNuxtModule, createResolver, addServerImports, addServerTemplate, addTemplate, addServerPlugin } from '@nuxt/kit'
 import { parse, relative } from 'node:path'
 import fs from 'node:fs'
 import type { Plugin } from 'rollup'
@@ -7,16 +7,18 @@ import scanFolder from './utils/scanFolder'
 // Module options TypeScript interface definition
 export interface ModuleOptions {
   redis?: string
+  infernalQueue?: boolean
 }
 
 export default defineNuxtModule<ModuleOptions>({
   meta: {
     name: 'nuxt-bee-queue',
-    configKey: 'nuxtBeeQueue',
+    configKey: 'queue',
   },
   // Default configuration options of the Nuxt module
   defaults: {
     redis: 'redis://localhost:6379',
+    infernalQueue: true,
   },
   async setup(options, nuxt) {
     const resolver = createResolver(import.meta.url)
@@ -134,6 +136,10 @@ export default defineNuxtModule<ModuleOptions>({
       name: 'useQueue',
       from: resolver.resolve('./runtime/server/utils/useQueue'),
     }])
+
+    if (options.infernalQueue && process.env.NODE_ENV == 'development') {
+      addServerPlugin(resolver.resolve('./plugins/workerRunner'))
+    }
 
     function createWorkersRollupPlugin(): Plugin {
       const VIRTUAL_ID = '\u0000nuxt-bee-queue-entry'

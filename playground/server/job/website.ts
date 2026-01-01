@@ -51,6 +51,8 @@ export default defineJob<undefined, JobReturn>({
     const github = await $fetch.raw('https://github.com/', { method: 'HEAD', ignoreResponseError: true })
     job.reportProgress(100)
 
+    console.log('Test 16')
+
     return {
       google: google.status === 200,
       amazon: amazon.status === 200,

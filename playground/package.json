@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "nuxi dev",
     "build": "nuxi build",
-    "generate": "nuxi generate"
+    "generate": "nuxi generate",
+    "queue": "node --watch .nuxt/dev/workers/index.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.3.14",

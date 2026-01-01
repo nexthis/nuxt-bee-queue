@@ -1,6 +1,6 @@
 {
   "name": "nuxt-bee-queue",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Nuxt 3/4/5 adapter for bee-queue ",
   "repository": "https://github.com/nexthis/nuxt-bee-queue",
   "author": {
